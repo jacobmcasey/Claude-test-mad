@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Layered Ribbons</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { overflow: hidden; background: #d4c4b0; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+</style>
+</head>
+<body>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.163.0/build/three.module.js"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+// --- Setup ---
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const aspect = window.innerWidth / window.innerHeight;
+const frustumSize = 10;
+const camera = new THREE.OrthographicCamera(
+  -frustumSize * aspect / 2, frustumSize * aspect / 2,
+  frustumSize / 2, -frustumSize / 2, 0.1, 100
+);
+camera.position.z = 10;
+
+// --- Static grain texture ---
+function createGrainTexture(size) {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const imageData = ctx.createImageData(size, size);
+  const data = imageData.data;
+  // Seeded-ish deterministic noise
+  let seed = 12345;
+  function pseudoRandom() {
+    seed = (seed * 16807 + 0) % 2147483647;
+    return (seed - 1) / 2147483646;
+  }
+  for (let i = 0; i < data.length; i += 4) {
+    const v = 128 + (pseudoRandom() - 0.5) * 20;
+    data[i] = v;
+    data[i + 1] = v;
+    data[i + 2] = v;
+    data[i + 3] = 255;
+  }
+  ctx.putImageData(imageData, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  return tex;
+}
+
+const grainTex = createGrainTexture(256);
+
+// --- Background quad ---
+const bgVert = `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+const bgFrag = `
+  uniform sampler2D uGrain;
+  uniform vec2 uResolution;
+  varying vec2 vUv;
+  void main() {
+    // Warm beige gradient top to bottom
+    vec3 topColor = vec3(0.820, 0.765, 0.700);  // warm sandy beige
+    vec3 botColor = vec3(0.795, 0.735, 0.665);  // slightly deeper warm beige
+    vec3 bg = mix(botColor, topColor, vUv.y);
+
+    // Subtle grain
+    vec2 grainUv = gl_FragCoord.xy / 256.0;
+    float grain = texture2D(uGrain, grainUv).r;
+    bg += (grain - 0.5) * 0.015;
+
+    gl_FragColor = vec4(bg, 1.0);
+  }
+`;
+const bgMat = new THREE.ShaderMaterial({
+  vertexShader: bgVert,
+  fragmentShader: bgFrag,
+  uniforms: {
+    uGrain: { value: grainTex },
+    uResolution: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) }
+  },
+  depthWrite: false,
+  depthTest: false
+});
+const bgMesh = new THREE.Mesh(new THREE.PlaneGeometry(50, 50), bgMat);
+bgMesh.position.z = -5;
+bgMesh.renderOrder = -1;
+scene.add(bgMesh);
+
+// --- Ribbon shader ---
+const ribbonVert = `
+  varying vec2 vUv;
+  varying vec3 vNormal;
+  varying vec3 vPosition;
+  uniform float uTime;
+  uniform float uAnimAmp;
+  uniform float uAnimFreq;
+  uniform float uAnimSpeed;
+
+  void main() {
+    vUv = uv;
+    vNormal = normalize(normalMatrix * normal);
+
+    // Subtle undulation
+    vec3 pos = position;
+    float wave = sin(pos.x * uAnimFreq + uTime * uAnimSpeed) * uAnimAmp;
+    wave += sin(pos.x * uAnimFreq * 0.7 + uTime * uAnimSpeed * 0.8 + 1.5) * uAnimAmp * 0.5;
+    pos.y += wave;
+    pos.z += wave * 0.3;
+
+    vPosition = pos;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+  }
+`;
+const ribbonFrag = `
+  varying vec2 vUv;
+  varying vec3 vNormal;
+  varying vec3 vPosition;
+  uniform vec3 uColorLight;
+  uniform vec3 uColorDark;
+  uniform sampler2D uGrain;
+  uniform float uTime;
+
+  void main() {
+    // Cross-ribbon gradient: darker at edges, lighter in center
+    float edge = abs(vUv.y - 0.5) * 2.0;
+    float edgeFade = smoothstep(0.0, 1.0, edge);
+
+    // Along-ribbon subtle variation
+    float along = sin(vUv.x * 3.14159 * 2.0 + 0.5) * 0.5 + 0.5;
+
+    // Combine for 3D folded paper look
+    float shadow = edgeFade * 0.35 + (1.0 - along) * 0.08;
+
+    vec3 color = mix(uColorLight, uColorDark, shadow);
+
+    // Subtle fake lighting from normal
+    float light = dot(vNormal, normalize(vec3(0.3, 0.5, 1.0)));
+    light = light * 0.5 + 0.5;
+    color *= 0.85 + light * 0.15;
+
+    // Grain
+    vec2 grainUv = gl_FragCoord.xy / 256.0;
+    float grain = texture2D(uGrain, grainUv).r;
+    color += (grain - 0.5) * 0.018;
+
+    // Soft alpha at ribbon edges for smooth blending
+    float alpha = 1.0 - smoothstep(0.7, 1.0, edge);
+
+    gl_FragColor = vec4(color, alpha);
+  }
+`;
+
+// --- Ribbon geometry builder ---
+function createRibbonGeometry(curve, widthFunc, segments, widthSegments) {
+  const points = curve.getPoints(segments);
+  const tangents = [];
+  for (let i = 0; i < points.length; i++) {
+    if (i === 0) tangents.push(new THREE.Vector3().subVectors(points[1], points[0]).normalize());
+    else if (i === points.length - 1) tangents.push(new THREE.Vector3().subVectors(points[i], points[i - 1]).normalize());
+    else tangents.push(new THREE.Vector3().subVectors(points[i + 1], points[i - 1]).normalize());
+  }
+
+  const vertices = [];
+  const normals = [];
+  const uvs = [];
+  const indices = [];
+
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    const p = points[i];
+    const tan = tangents[i];
+    // Ribbon lies in XY plane, normal roughly Z
+    const up = new THREE.Vector3(0, 0, 1);
+    const binormal = new THREE.Vector3().crossVectors(tan, up).normalize();
+    // Add slight Z curvature for 3D feel
+    const normal = new THREE.Vector3().crossVectors(binormal, tan).normalize();
+
+    const w = widthFunc(t);
+
+    for (let j = 0; j <= widthSegments; j++) {
+      const v = j / widthSegments;
+      const offset = (v - 0.5) * w;
+
+      // Arch across width for 3D folded paper look
+      const archHeight = Math.sin(v * Math.PI) * w * 0.1;
+
+      const vertex = new THREE.Vector3(
+        p.x + binormal.x * offset,
+        p.y + binormal.y * offset + archHeight,
+        p.z + archHeight * 0.5
+      );
+
+      vertices.push(vertex.x, vertex.y, vertex.z);
+
+      // Normal: blend between face normal and edge normals
+      const nx = -binormal.x * (v - 0.5) * 0.3;
+      const ny = -binormal.y * (v - 0.5) * 0.3 + Math.cos(v * Math.PI) * 0.2;
+      const nz = 1.0;
+      const nl = Math.sqrt(nx * nx + ny * ny + nz * nz);
+      normals.push(nx / nl, ny / nl, nz / nl);
+
+      uvs.push(t, v);
+    }
+  }
+
+  for (let i = 0; i < segments; i++) {
+    for (let j = 0; j < widthSegments; j++) {
+      const a = i * (widthSegments + 1) + j;
+      const b = a + 1;
+      const c = (i + 1) * (widthSegments + 1) + j;
+      const d = c + 1;
+      indices.push(a, c, b);
+      indices.push(b, c, d);
+    }
+  }
+
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geom.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geom.setIndex(indices);
+  return geom;
+}
+
+// --- Define ribbon curves ---
+const ribbons = [];
+const hw = frustumSize * aspect / 2;
+const hh = frustumSize / 2;
+
+// Group 1: Upper ribbons - smooth rounded arch from bottom-left to center
+// Peak at about center-left, creating a gentle hill shape
+const group1Defs = [
+  {
+    points: [
+      [-hw - 1, -hh + 1.0, 0], [-hw * 0.6, -hh + 2.5, 0], [-hw * 0.3, -hh + 4.0, 0], [-hw * 0.05, -hh + 4.8, 0],
+      [hw * 0.1, -hh + 4.3, 0], [hw * 0.25, -hh + 3.0, 0], [hw * 0.4, -hh + 1.5, 0]
+    ],
+    width: 1.0, color: 'light', z: 0.3
+  },
+  {
+    points: [
+      [-hw - 0.5, -hh + 0.8, 0], [-hw * 0.55, -hh + 2.2, 0], [-hw * 0.25, -hh + 3.8, 0], [0, -hh + 4.5, 0],
+      [hw * 0.15, -hh + 4.0, 0], [hw * 0.3, -hh + 2.7, 0], [hw * 0.45, -hh + 1.2, 0]
+    ],
+    width: 0.5, color: 'dark', z: 0.34
+  },
+  {
+    points: [
+      [-hw - 0.8, -hh + 1.8, 0], [-hw * 0.5, -hh + 3.2, 0], [-hw * 0.2, -hh + 4.8, 0], [hw * 0.0, -hh + 5.4, 0],
+      [hw * 0.15, -hh + 4.8, 0], [hw * 0.3, -hh + 3.5, 0], [hw * 0.5, -hh + 2.0, 0]
+    ],
+    width: 0.95, color: 'light', z: 0.38
+  },
+  {
+    points: [
+      [-hw - 0.3, -hh + 2.3, 0], [-hw * 0.45, -hh + 3.8, 0], [-hw * 0.15, -hh + 5.2, 0], [hw * 0.05, -hh + 5.8, 0],
+      [hw * 0.2, -hh + 5.2, 0], [hw * 0.35, -hh + 3.8, 0], [hw * 0.55, -hh + 2.5, 0]
+    ],
+    width: 0.85, color: 'light', z: 0.42
+  }
+];
+
+// Group 2: Lower ribbons - full width sweeps, extend off bottom edge
+const group2Defs = [
+  {
+    points: [
+      [-hw - 2, -hh - 1.5, 0], [-hw * 0.4, -hh + 0.5, 0], [-hw * 0.1, -hh + 1.2, 0], [hw * 0.1, -hh + 1.5, 0],
+      [hw * 0.35, -hh + 1.0, 0], [hw * 0.6, -hh + 0.3, 0], [hw + 2, -hh - 0.8, 0]
+    ],
+    width: 1.2, color: 'light', z: -0.15
+  },
+  {
+    points: [
+      [-hw - 1.5, -hh - 1.0, 0], [-hw * 0.35, -hh + 1.0, 0], [0, -hh + 1.8, 0], [hw * 0.15, -hh + 2.0, 0],
+      [hw * 0.4, -hh + 1.5, 0], [hw * 0.65, -hh + 0.8, 0], [hw + 1.5, -hh - 0.3, 0]
+    ],
+    width: 1.1, color: 'light', z: -0.05
+  },
+  {
+    points: [
+      [-hw - 1.5, -hh - 0.3, 0], [-hw * 0.3, -hh + 1.5, 0], [hw * 0.0, -hh + 2.3, 0], [hw * 0.2, -hh + 2.4, 0],
+      [hw * 0.45, -hh + 1.9, 0], [hw * 0.7, -hh + 1.3, 0], [hw + 1.5, -hh + 0.3, 0]
+    ],
+    width: 1.0, color: 'light', z: 0.05
+  },
+  {
+    points: [
+      [-hw - 1.2, -hh + 0.0, 0], [-hw * 0.25, -hh + 1.7, 0], [hw * 0.05, -hh + 2.5, 0], [hw * 0.25, -hh + 2.6, 0],
+      [hw * 0.5, -hh + 2.1, 0], [hw * 0.75, -hh + 1.5, 0], [hw + 1.2, -hh + 0.5, 0]
+    ],
+    width: 0.5, color: 'dark', z: 0.0
+  }
+];
+
+const lightColor = new THREE.Color(0.940, 0.905, 0.860); // warm cream
+const lightColorDark = new THREE.Color(0.880, 0.840, 0.790); // slightly darker cream for shadows
+const darkColor = new THREE.Color(0.730, 0.650, 0.570); // warm tan (softer)
+const darkColorDark = new THREE.Color(0.640, 0.560, 0.480); // darker tan for shadows
+
+function addRibbon(def, animOffset) {
+  const pts = def.points.map(p => new THREE.Vector3(p[0], p[1], p[2]));
+  const curve = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.5);
+
+  const baseWidth = def.width;
+  const widthFunc = (t) => {
+    // Very gentle taper only at extreme endpoints
+    const taper = Math.min(1, Math.sin(t * Math.PI) * 3);
+    return baseWidth * (0.7 + 0.3 * taper);
+  };
+
+  const geom = createRibbonGeometry(curve, widthFunc, 80, 12);
+
+  const isLight = def.color === 'light';
+  const mat = new THREE.ShaderMaterial({
+    vertexShader: ribbonVert,
+    fragmentShader: ribbonFrag,
+    uniforms: {
+      uColorLight: { value: isLight ? lightColor : darkColor },
+      uColorDark: { value: isLight ? lightColorDark : darkColorDark },
+      uGrain: { value: grainTex },
+      uTime: { value: 0 },
+      uAnimAmp: { value: 0.03 + Math.random() * 0.02 },
+      uAnimFreq: { value: 0.8 + Math.random() * 0.4 },
+      uAnimSpeed: { value: 0.3 + Math.random() * 0.2 }
+    },
+    transparent: true,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  });
+
+  const mesh = new THREE.Mesh(geom, mat);
+  mesh.position.z = def.z;
+  scene.add(mesh);
+  ribbons.push({ mesh, mat, animOffset });
+}
+
+// Sort by z for proper layering
+const allDefs = [...group2Defs, ...group1Defs].sort((a, b) => a.z - b.z);
+allDefs.forEach((def, i) => addRibbon(def, i * 0.7));
+
+// --- Animation ---
+const clock = new THREE.Clock();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const elapsed = clock.getElapsedTime();
+
+  ribbons.forEach(r => {
+    r.mat.uniforms.uTime.value = elapsed + r.animOffset;
+  });
+
+  renderer.render(scene, camera);
+}
+
+animate();
+
+// --- Resize ---
+window.addEventListener('resize', () => {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  renderer.setSize(w, h);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+  const newAspect = w / h;
+  camera.left = -frustumSize * newAspect / 2;
+  camera.right = frustumSize * newAspect / 2;
+  camera.top = frustumSize / 2;
+  camera.bottom = -frustumSize / 2;
+  camera.updateProjectionMatrix();
+
+  bgMat.uniforms.uResolution.value.set(w, h);
+});
+</script>
+</body>
+</html>
