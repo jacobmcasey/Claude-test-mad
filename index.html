@@ -43,14 +43,14 @@ class SimplexNoise {
   }
 }
 
-const canvas = document.getElementById('c');
-const ctx = canvas.getContext('2d');
-const W = canvas.width = 1440;
-const H = canvas.height = 900;
-const noise = new SimplexNoise(42);
+var canvas = document.getElementById('c');
+var ctx = canvas.getContext('2d');
+var W = canvas.width = 1440;
+var H = canvas.height = 900;
+var noise = new SimplexNoise(42);
 
 function drawBackground() {
-  const grad = ctx.createLinearGradient(0, 0, W * 0.15, H);
+  var grad = ctx.createLinearGradient(0, 0, W * 0.15, H);
   grad.addColorStop(0, '#d0bda6');
   grad.addColorStop(0.3, '#c8b49c');
   grad.addColorStop(0.5, '#c0ab94');
@@ -59,107 +59,134 @@ function drawBackground() {
   ctx.fillRect(0, 0, W, H);
 }
 
-function ribbonY(x, baseY, arcHeight, centerX, radius) {
-  const dx = (x - centerX) / radius;
+function ribbonYGaussian(x, baseY, arcHeight, centerX, radius) {
+  var dx = (x - centerX) / radius;
   return baseY - arcHeight * Math.exp(-dx * dx * 1.5);
 }
 
-function drawRibbon(baseY, thickness, colorTop, colorMid, colorBot, arcHeight, centerX, radius, noiseSeed, shadowStrength) {
-  const steps = 400;
-  const topPts = [];
-  const botPts = [];
+// Concentric arc: curves originate from bottom-left focal point
+function ribbonYConcentric(x, baseY, arcHeight) {
+  // Normalized position across canvas
+  var t = (x + 50) / (W + 100);
+  // Sinusoidal arc with left bias - the arc rises more on the left side
+  var arc = Math.sin(t * Math.PI * 0.85) * arcHeight;
+  // Strengthen the left-side rise
+  var leftBias = Math.pow(1 - t, 0.25);
+  return baseY - arc * leftBias;
+}
 
-  for (let i = 0; i <= steps; i++) {
-    const x = (i / steps) * (W + 100) - 50;
-    const yBase = ribbonY(x, baseY, arcHeight, centerX, radius);
-    const nT = noise.noise2D(x * 0.0025 + noiseSeed * 13, noiseSeed * 7) * 3;
-    const nB = noise.noise2D(x * 0.0025 + noiseSeed * 13 + 500, noiseSeed * 7 + 200) * 3;
-    topPts.push({ x, y: yBase - thickness / 2 + nT });
-    botPts.push({ x, y: yBase + thickness / 2 + nB });
+function getY(x, baseY, arcHeight, centerX, radius, concentric) {
+  if (concentric) return ribbonYConcentric(x, baseY, arcHeight);
+  return ribbonYGaussian(x, baseY, arcHeight, centerX, radius);
+}
+
+function drawRibbon(baseY, thickness, colorTop, colorMid, colorBot, arcHeight, centerX, radius, noiseSeed, shadowStrength, concentric) {
+  var steps = 500;
+  var topPts = [];
+  var botPts = [];
+
+  for (var i = 0; i <= steps; i++) {
+    var x = (i / steps) * (W + 100) - 50;
+    var yBase = getY(x, baseY, arcHeight, centerX, radius, concentric);
+    var nT = noise.noise2D(x * 0.002 + noiseSeed * 13, noiseSeed * 7) * 2;
+    var nB = noise.noise2D(x * 0.002 + noiseSeed * 13 + 500, noiseSeed * 7 + 200) * 2;
+    topPts.push({ x: x, y: yBase - thickness / 2 + nT });
+    botPts.push({ x: x, y: yBase + thickness / 2 + nB });
   }
 
+  // Cast shadow
   if (shadowStrength > 0) {
     ctx.save();
     ctx.beginPath();
-    for (let i = 0; i < botPts.length; i++) {
+    for (var i = 0; i < botPts.length; i++) {
       if (i === 0) ctx.moveTo(botPts[i].x, botPts[i].y);
       else ctx.lineTo(botPts[i].x, botPts[i].y);
     }
-    for (let i = botPts.length - 1; i >= 0; i--) {
-      ctx.lineTo(botPts[i].x, botPts[i].y + 10 * shadowStrength);
+    for (var i = botPts.length - 1; i >= 0; i--) {
+      ctx.lineTo(botPts[i].x, botPts[i].y + 7 * shadowStrength);
     }
     ctx.closePath();
-    ctx.fillStyle = 'rgba(50, 35, 20, ' + (0.18 * shadowStrength) + ')';
-    ctx.filter = 'blur(5px)';
+    ctx.fillStyle = 'rgba(50, 35, 20, ' + (0.14 * shadowStrength) + ')';
+    ctx.filter = 'blur(4px)';
     ctx.fill();
     ctx.restore();
   }
 
+  // Ribbon body
   ctx.save();
   ctx.beginPath();
   ctx.moveTo(topPts[0].x, topPts[0].y);
-  for (let i = 1; i < topPts.length; i++) ctx.lineTo(topPts[i].x, topPts[i].y);
-  for (let i = botPts.length - 1; i >= 0; i--) ctx.lineTo(botPts[i].x, botPts[i].y);
+  for (var i = 1; i < topPts.length; i++) ctx.lineTo(topPts[i].x, topPts[i].y);
+  for (var i = botPts.length - 1; i >= 0; i--) ctx.lineTo(botPts[i].x, botPts[i].y);
   ctx.closePath();
 
-  const peakY = ribbonY(centerX, baseY, arcHeight, centerX, radius);
-  const grad = ctx.createLinearGradient(0, peakY - thickness / 2, 0, peakY + thickness / 2);
+  // Find peak Y for gradient
+  var minY = Infinity;
+  for (var i = 0; i < topPts.length; i++) {
+    if (topPts[i].y < minY) minY = topPts[i].y;
+  }
+
+  var grad = ctx.createLinearGradient(0, minY, 0, minY + thickness);
   grad.addColorStop(0, colorTop);
-  grad.addColorStop(0.15, colorTop);
-  grad.addColorStop(0.5, colorMid);
+  grad.addColorStop(0.1, colorTop);
+  grad.addColorStop(0.45, colorMid);
   grad.addColorStop(0.85, colorBot);
   grad.addColorStop(1, colorBot);
   ctx.fillStyle = grad;
   ctx.fill();
 
+  // Top highlight
   ctx.beginPath();
   ctx.moveTo(topPts[0].x, topPts[0].y);
-  for (let i = 1; i < topPts.length; i++) ctx.lineTo(topPts[i].x, topPts[i].y);
-  for (let i = topPts.length - 1; i >= 0; i--) ctx.lineTo(topPts[i].x, topPts[i].y + 3);
+  for (var i = 1; i < topPts.length; i++) ctx.lineTo(topPts[i].x, topPts[i].y);
+  for (var i = topPts.length - 1; i >= 0; i--) ctx.lineTo(topPts[i].x, topPts[i].y + 2);
   ctx.closePath();
-  ctx.fillStyle = 'rgba(255, 252, 245, 0.1)';
+  ctx.fillStyle = 'rgba(255, 250, 242, 0.1)';
   ctx.fill();
   ctx.restore();
 }
 
-function drawCrevice(baseY, arcHeight, centerX, radius, depth) {
-  const steps = 400;
+function drawCrevice() {
+  // Draw dark shadow between upper and lower groups
+  var steps = 500;
   ctx.save();
   ctx.beginPath();
-  for (let i = 0; i <= steps; i++) {
-    const x = (i / steps) * (W + 100) - 50;
-    const y = ribbonY(x, baseY, arcHeight, centerX, radius);
-    const n = noise.noise2D(x * 0.003 + 55, 55) * 3;
-    if (i === 0) ctx.moveTo(x, y + n - depth / 2);
-    else ctx.lineTo(x, y + n - depth / 2);
+  // Bottom edge of last upper ribbon
+  for (var i = 0; i <= steps; i++) {
+    var x = (i / steps) * (W + 100) - 50;
+    var y = ribbonYGaussian(x, 415, 68, W*0.55, W*0.37) + 24;
+    var n = noise.noise2D(x * 0.003 + 55, 55) * 2;
+    if (i === 0) ctx.moveTo(x, y + n);
+    else ctx.lineTo(x, y + n);
   }
-  for (let i = steps; i >= 0; i--) {
-    const x = (i / steps) * (W + 100) - 50;
-    const y = ribbonY(x, baseY, arcHeight, centerX, radius);
-    const n = noise.noise2D(x * 0.003 + 55, 55) * 3;
-    ctx.lineTo(x, y + n + depth / 2);
+  // Top edge of first lower ribbon
+  for (var i = steps; i >= 0; i--) {
+    var x = (i / steps) * (W + 100) - 50;
+    var y = ribbonYConcentric(x, 500, 90) - 21;
+    var n = noise.noise2D(x * 0.003 + 55, 55) * 2;
+    ctx.lineTo(x, y + n);
   }
   ctx.closePath();
-  const peakY = ribbonY(centerX, baseY, arcHeight, centerX, radius);
-  const grad = ctx.createLinearGradient(0, peakY - depth, 0, peakY + depth);
-  grad.addColorStop(0, 'rgba(45, 30, 18, 0.35)');
-  grad.addColorStop(0.35, 'rgba(30, 18, 8, 0.85)');
-  grad.addColorStop(0.65, 'rgba(30, 18, 8, 0.85)');
-  grad.addColorStop(1, 'rgba(45, 30, 18, 0.35)');
+
+  var grad = ctx.createLinearGradient(0, 380, 0, 500);
+  grad.addColorStop(0, 'rgba(45, 28, 12, 0.4)');
+  grad.addColorStop(0.25, 'rgba(20, 10, 2, 0.92)');
+  grad.addColorStop(0.75, 'rgba(20, 10, 2, 0.92)');
+  grad.addColorStop(1, 'rgba(45, 28, 12, 0.4)');
   ctx.fillStyle = grad;
-  ctx.filter = 'blur(4px)';
+  ctx.filter = 'blur(3px)';
   ctx.fill();
   ctx.restore();
 }
 
 function addGrain() {
-  const imageData = ctx.getImageData(0, 0, W, H);
-  const d = imageData.data;
-  const gn = new SimplexNoise(99);
-  for (let i = 0; i < d.length; i += 4) {
-    const x = (i / 4) % W;
-    const y = Math.floor((i / 4) / W);
-    const grain = gn.noise2D(x * 0.7, y * 0.7) * 4 + gn.noise2D(x * 2.2, y * 2.2) * 2;
+  var imageData = ctx.getImageData(0, 0, W, H);
+  var d = imageData.data;
+  var gn = new SimplexNoise(99);
+  for (var i = 0; i < d.length; i += 4) {
+    var x = (i / 4) % W;
+    var y = Math.floor((i / 4) / W);
+    var grain = gn.noise2D(x * 0.7, y * 0.7) * 3.5 + gn.noise2D(x * 2.5, y * 2.5) * 1.5;
     d[i]   = Math.min(255, Math.max(0, d[i] + grain));
     d[i+1] = Math.min(255, Math.max(0, d[i+1] + grain));
     d[i+2] = Math.min(255, Math.max(0, d[i+2] + grain));
@@ -170,22 +197,23 @@ function addGrain() {
 function render() {
   drawBackground();
 
-  // UPPER GROUP: 3 ribbons - arc from left, peak center-right
-  drawRibbon(320, 70, '#f2ebe0', '#e8ddd0', '#d0c4b2', 115, W*0.55, W*0.45, 1, 1.0);
-  drawRibbon(355, 55, '#c4a88c', '#b49878', '#a08468', 105, W*0.53, W*0.44, 2, 1.2);
-  drawRibbon(390, 68, '#ede5d8', '#e0d5c5', '#cec0ac', 95, W*0.52, W*0.43, 3, 1.5);
+  // UPPER GROUP: 3 ribbons at ~35-50% of height
+  drawRibbon(350, 48, '#f2ebe0', '#e8ddd0', '#d0c4b2', 85, W*0.58, W*0.40, 1, 1.0, false);
+  drawRibbon(380, 38, '#be9e82', '#a88c6e', '#927858', 75, W*0.56, W*0.38, 2, 1.3, false);
+  drawRibbon(415, 48, '#ede5d8', '#dfd4c4', '#cbbdaa', 68, W*0.55, W*0.37, 3, 1.6, false);
 
-  // DARK CREVICE between groups
-  drawCrevice(455, 85, W*0.50, W*0.44, 32);
+  // DARK CREVICE
+  drawCrevice();
 
-  // LOWER GROUP: 7 ribbons - concentric arcs from bottom-left
-  drawRibbon(490, 58, '#ede5d8', '#e2d8c8', '#d2c5b2', 110, W*0.44, W*0.50, 4, 0.9);
-  drawRibbon(530, 56, '#f0e9de', '#e5dcd0', '#d6cec0', 130, W*0.42, W*0.49, 5, 0.8);
-  drawRibbon(568, 58, '#ece4d7', '#e0d6c5', '#d0c5b0', 150, W*0.40, W*0.48, 6, 0.8);
-  drawRibbon(605, 48, '#c0a488', '#ae9270', '#988060', 170, W*0.38, W*0.47, 7, 1.0);
-  drawRibbon(642, 60, '#ede6da', '#e2daca', '#d5ccbc', 192, W*0.36, W*0.46, 8, 0.7);
-  drawRibbon(682, 62, '#f0e9de', '#e5ddd0', '#d8d0c2', 215, W*0.34, W*0.45, 9, 0.7);
-  drawRibbon(726, 70, '#ece4d8', '#e0d8c8', '#d2cabe', 240, W*0.32, W*0.44, 10, 0.6);
+  // LOWER GROUP: 7 ribbons - concentric arcs
+  // Tightly packed, increasing arc heights, filling bottom 50% of canvas
+  drawRibbon(500, 42, '#ede5d8', '#e0d6c6', '#cebeaa', 90,  0, 0, 4, 0.9, true);
+  drawRibbon(530, 40, '#f0e9de', '#e4dace', '#d5cbbe', 115, 0, 0, 5, 0.8, true);
+  drawRibbon(562, 42, '#ece4d7', '#dfd5c4', '#ccb8a2', 140, 0, 0, 6, 0.8, true);
+  drawRibbon(596, 35, '#b8a080', '#a28a6c', '#8c7458', 168, 0, 0, 7, 1.0, true);
+  drawRibbon(630, 44, '#ede6da', '#e0d8c8', '#d0c4b2', 196, 0, 0, 8, 0.7, true);
+  drawRibbon(668, 46, '#f0e9de', '#e4dcce', '#d4c8b8', 226, 0, 0, 9, 0.7, true);
+  drawRibbon(710, 52, '#ece4d8', '#dfd6c6', '#cec4b4', 260, 0, 0, 10, 0.6, true);
 
   addGrain();
 }
