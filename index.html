@@ -3,70 +3,15 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Modern Arts Dental</title>
+<title>Ribbon Background</title>
 <style>
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  body { overflow: hidden; background: #c4ad94; font-family: 'Helvetica Neue', Arial, sans-serif; }
-  canvas#waves { position: fixed; top: 0; left: 0; width: 100%; height: 100%; }
-  canvas#grain { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0.03; mix-blend-mode: multiply; }
-
-  .nav {
-    position: fixed; top: 0; right: 0; z-index: 10;
-    display: flex; gap: 32px; padding: 28px 40px;
-    font-size: 13px; letter-spacing: 2px; text-transform: lowercase;
-    color: rgba(255,255,255,0.85);
-  }
-  .nav a { color: inherit; text-decoration: none; transition: opacity 0.3s; cursor: pointer; }
-  .nav a:hover { opacity: 1; }
-  .nav a.active { text-decoration: underline; text-underline-offset: 4px; }
-
-  .logo {
-    position: fixed; z-index: 10;
-    top: 50%; left: 50%;
-    transform: translate(-50%, -50%);
-    display: flex; align-items: center; gap: 24px;
-    color: white;
-  }
-  .logo-icon {
-    width: 80px; height: 80px;
-    background: rgba(255,255,255,0.92);
-    border-radius: 10px;
-    display: flex; align-items: center; justify-content: center;
-  }
-  .logo-icon svg { width: 48px; height: 48px; }
-  .logo-text {
-    font-weight: 300; letter-spacing: 10px; font-size: 32px;
-    line-height: 1.35; text-transform: uppercase;
-  }
-  .logo-text .dental { font-size: 18px; letter-spacing: 12px; }
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 100%; height: 100%; overflow: hidden; }
+canvas { display: block; position: fixed; top: 0; left: 0; width: 100%; height: 100%; }
 </style>
 </head>
 <body>
-
-<nav class="nav">
-  <a>book now</a>
-  <a class="active">home</a>
-  <a>about</a>
-  <a>prices</a>
-  <a>contact</a>
-</nav>
-
-<div class="logo">
-  <div class="logo-icon">
-    <svg viewBox="0 0 48 48" fill="none">
-      <path d="M8 32 L17 20 L24 26 L31 20 L40 32" stroke="#6b5b4f" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-      <path d="M14 26 L24 15 L34 26" stroke="#6b5b4f" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-    </svg>
-  </div>
-  <div class="logo-text">
-    MODERN<br>ARTS<br>
-    <span class="dental">DENTAL</span>
-  </div>
-</div>
-
-<canvas id="waves"></canvas>
-<canvas id="grain"></canvas>
-
+<canvas id="c"></canvas>
 <script>
 class SimplexNoise {
   constructor(seed = 42) {
@@ -76,7 +21,7 @@ class SimplexNoise {
     for (let i = 255; i > 0; i--) {
       seed = (seed * 16807 + 1) % 2147483647;
       const n = seed % (i + 1);
-      const q = p[i]; p[i] = p[n]; p[n] = q;
+      [p[i], p[n]] = [p[n], p[i]];
     }
     for (let i = 0; i < 512; i++) this.perm[i] = p[i & 255];
   }
@@ -98,229 +43,154 @@ class SimplexNoise {
   }
 }
 
-const noise = new SimplexNoise(42);
-const canvas = document.getElementById('waves');
+const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
-const grainCanvas = document.getElementById('grain');
-const gCtx = grainCanvas.getContext('2d');
-let W, H;
-
-function resize() {
-  const dpr = window.devicePixelRatio || 1;
-  W = window.innerWidth;
-  H = window.innerHeight;
-  canvas.width = W * dpr;
-  canvas.height = H * dpr;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  grainCanvas.width = W;
-  grainCanvas.height = H;
-  generateGrain();
-}
-resize();
-window.addEventListener('resize', resize);
-
-function hexToRgb(hex) {
-  return { r: parseInt(hex.slice(1,3),16), g: parseInt(hex.slice(3,5),16), b: parseInt(hex.slice(5,7),16) };
-}
-
-// GROUP A: Upper group — 3 ribbons curving from center-left, arcing down toward bottom-middle
-// GROUP B: Lower group — 6 ribbons spanning full width, bottom-left to bottom-right
-
-const ribbons = [
-  // --- GROUP A: upper arc, shorter span, center-left to center ---
-  // Each has a distinct shade. Only ribbon A1 is darker.
-  { id: 'A0', color: '#ede5d8', thick: 55, blur: 4, opacity: 0.95, speed: 0.040,
-    baseY: 0.38, arcX: 0.40, arcW: 0.38, arcH: -120, tiltL: 15, tiltR: 40 },
-  { id: 'A1', color: '#b5a08a', thick: 35, blur: 2, opacity: 0.96, speed: 0.055,
-    baseY: 0.42, arcX: 0.42, arcW: 0.40, arcH: -105, tiltL: 12, tiltR: 35 },
-  { id: 'A2', color: '#e0d4c4', thick: 50, blur: 3, opacity: 0.94, speed: 0.045,
-    baseY: 0.46, arcX: 0.44, arcW: 0.42, arcH: -95, tiltL: 10, tiltR: 30 },
-
-  // --- GROUP B: lower ribbons spanning full width ---
-  // Each with distinct shade. Only ribbon B3 is darker tan.
-  { id: 'B0', color: '#f0e8dc', thick: 55, blur: 3, opacity: 0.94, speed: 0.038,
-    baseY: 0.60, arcX: 0.46, arcW: 0.52, arcH: -90, tiltL: 6, tiltR: 10 },
-  { id: 'B1', color: '#ddd0c0', thick: 50, blur: 3, opacity: 0.95, speed: 0.048,
-    baseY: 0.65, arcX: 0.48, arcW: 0.54, arcH: -78, tiltL: 5, tiltR: 8 },
-  { id: 'B2', color: '#e8ddd0', thick: 52, blur: 3, opacity: 0.94, speed: 0.042,
-    baseY: 0.70, arcX: 0.46, arcW: 0.52, arcH: -68, tiltL: 4, tiltR: 7 },
-  { id: 'B3', color: '#b0987e', thick: 34, blur: 2, opacity: 0.96, speed: 0.058,
-    baseY: 0.74, arcX: 0.48, arcW: 0.56, arcH: -58, tiltL: 3, tiltR: 6 },
-  { id: 'B4', color: '#e2d6c6', thick: 48, blur: 3, opacity: 0.94, speed: 0.044,
-    baseY: 0.78, arcX: 0.50, arcW: 0.58, arcH: -48, tiltL: 2, tiltR: 5 },
-  { id: 'B5', color: '#ece4d6', thick: 52, blur: 3, opacity: 0.92, speed: 0.036,
-    baseY: 0.82, arcX: 0.48, arcW: 0.60, arcH: -38, tiltL: 2, tiltR: 4 },
-];
-
-function ribbonY(x, r, time) {
-  const baseY = r.baseY * H;
-
-  // Arc curve centered at arcX
-  const cx = W * r.arcX;
-  const dx = (x - cx) / (W * r.arcW);
-  const arc = r.arcH * Math.exp(-dx * dx * 1.0);
-
-  // Asymmetric tilt — left side droops more, right side droops
-  const leftDroop = r.tiltL * Math.max(0, (W * 0.1 - x) / (W * 0.2));
-  const rightDroop = r.tiltR * Math.max(0, (x - W * 0.8) / (W * 0.2));
-
-  // Flowing organic wave
-  const phase = ribbons.indexOf(r) * 0.8 + 1.5;
-  const wave = Math.sin(x * 0.0015 + time * r.speed + phase) * 18;
-  const wave2 = Math.sin(x * 0.0006 + time * r.speed * 0.6 + phase + 2) * 12;
-
-  // Noise for organic imperfection
-  const idx = ribbons.indexOf(r);
-  const n1 = noise.noise2D(x * 0.0009 + idx * 10, time * 0.07) * 20;
-  const n2 = noise.noise2D(x * 0.0025 + idx * 20 + 100, time * 0.05) * 8;
-
-  return baseY + arc + leftDroop + rightDroop + wave + wave2 + n1 + n2;
-}
-
-function drawCrevice(r, time) {
-  ctx.save();
-  ctx.filter = 'blur(3px)';
-  ctx.globalAlpha = 0.20;
-  ctx.beginPath();
-  ctx.moveTo(-30, ribbonY(-30, r, time) - 2);
-  for (let x = -30; x <= W + 30; x += 3) {
-    ctx.lineTo(x, ribbonY(x, r, time) - 2);
-  }
-  ctx.lineTo(W + 30, ribbonY(W + 30, r, time) + 5);
-  for (let x = W + 30; x >= -30; x -= 3) {
-    ctx.lineTo(x, ribbonY(x, r, time) + 5);
-  }
-  ctx.closePath();
-  ctx.fillStyle = '#6a5845';
-  ctx.fill();
-  ctx.restore();
-}
-
-function drawRibbon(r, rIdx, time) {
-  const c = hexToRgb(r.color);
-  const step = 2;
-  const thick = r.thick;
-
-  // Crevice shadow
-  if (rIdx > 0) {
-    drawCrevice(r, time);
-  }
-
-  // Soft drop shadow
-  ctx.save();
-  ctx.filter = `blur(${r.blur + 10}px)`;
-  ctx.globalAlpha = 0.05;
-  ctx.beginPath();
-  ctx.moveTo(-30, ribbonY(-30, r, time) + 8);
-  for (let x = -30; x <= W + 30; x += 6) {
-    ctx.lineTo(x, ribbonY(x, r, time) + 8);
-  }
-  ctx.lineTo(W + 30, H + 100);
-  ctx.lineTo(-30, H + 100);
-  ctx.closePath();
-  ctx.fillStyle = '#4a3a2a';
-  ctx.fill();
-  ctx.restore();
-
-  // Main ribbon body
-  ctx.save();
-  ctx.filter = `blur(${r.blur}px)`;
-  ctx.globalAlpha = r.opacity;
-
-  // Build shape
-  ctx.beginPath();
-  ctx.moveTo(-30, ribbonY(-30, r, time));
-  for (let x = -30; x <= W + 30; x += step) {
-    const y = ribbonY(x, r, time);
-    const edge = noise.noise2D(x * 0.004 + rIdx * 50, time * 0.03) * 2;
-    ctx.lineTo(x, y + edge);
-  }
-  for (let x = W + 30; x >= -30; x -= step) {
-    const y = ribbonY(x, r, time);
-    const thickVar = thick + noise.noise2D(x * 0.003 + rIdx * 30 + 200, time * 0.03) * thick * 0.15;
-    const edge = noise.noise2D(x * 0.004 + rIdx * 50 + 400, time * 0.025) * 3;
-    ctx.lineTo(x, y + thickVar + edge);
-  }
-  ctx.closePath();
-
-  // Internal gradient shadow — this gives the 3D folded look
-  const midY = ribbonY(W * 0.45, r, time);
-  const grad = ctx.createLinearGradient(0, midY - 8, 0, midY + thick + 8);
-  grad.addColorStop(0, `rgba(${Math.min(255,c.r+30)},${Math.min(255,c.g+28)},${Math.min(255,c.b+22)},0.9)`);
-  grad.addColorStop(0.08, `rgba(${Math.min(255,c.r+18)},${Math.min(255,c.g+15)},${Math.min(255,c.b+12)},1)`);
-  grad.addColorStop(0.35, `rgba(${c.r},${c.g},${c.b},1)`);
-  grad.addColorStop(0.65, `rgba(${Math.max(0,c.r-8)},${Math.max(0,c.g-10)},${Math.max(0,c.b-8)},1)`);
-  grad.addColorStop(0.85, `rgba(${Math.max(0,c.r-20)},${Math.max(0,c.g-24)},${Math.max(0,c.b-18)},1)`);
-  grad.addColorStop(1, `rgba(${Math.max(0,c.r-35)},${Math.max(0,c.g-38)},${Math.max(0,c.b-30)},0.6)`);
-  ctx.fillStyle = grad;
-  ctx.fill();
-
-  // Top edge highlight
-  ctx.beginPath();
-  for (let x = -30; x <= W + 30; x += step) {
-    const y = ribbonY(x, r, time);
-    if (x === -30) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  }
-  for (let x = W + 30; x >= -30; x -= step) {
-    ctx.lineTo(x, ribbonY(x, r, time) + 4);
-  }
-  ctx.closePath();
-  ctx.fillStyle = `rgba(${Math.min(255,c.r+40)},${Math.min(255,c.g+36)},${Math.min(255,c.b+30)},0.18)`;
-  ctx.fill();
-
-  ctx.restore();
-}
+const W = canvas.width = 1440;
+const H = canvas.height = 900;
+const noise = new SimplexNoise(42);
 
 function drawBackground() {
   const grad = ctx.createLinearGradient(0, 0, W * 0.15, H);
   grad.addColorStop(0, '#d0bda6');
   grad.addColorStop(0.3, '#c8b49c');
-  grad.addColorStop(0.55, '#baa58e');
-  grad.addColorStop(1, '#9a8570');
+  grad.addColorStop(0.5, '#c0ab94');
+  grad.addColorStop(1, '#a8937c');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, W, H);
-
-  const rg = ctx.createRadialGradient(W*0.4, H*0.1, 0, W*0.4, H*0.1, H*0.45);
-  rg.addColorStop(0, 'rgba(218,205,188,0.3)');
-  rg.addColorStop(1, 'rgba(218,205,188,0)');
-  ctx.fillStyle = rg;
-  ctx.fillRect(0, 0, W, H);
 }
 
-function generateGrain() {
-  const w = grainCanvas.width, h = grainCanvas.height;
-  const imageData = gCtx.createImageData(w, h);
-  const d = imageData.data;
-  const gn = new SimplexNoise(123);
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const i = (y * w + x) * 4;
-      const n = gn.noise2D(x * 1.5, y * 1.5) * 0.5 + 0.5;
-      const n2 = gn.noise2D(x * 4 + 500, y * 4 + 500) * 0.25;
-      const v = Math.floor((n + n2) * 255);
-      d[i] = v; d[i+1] = v; d[i+2] = v; d[i+3] = 255;
-    }
+function ribbonY(x, baseY, arcHeight, centerX, radius) {
+  const dx = (x - centerX) / radius;
+  return baseY - arcHeight * Math.exp(-dx * dx * 1.5);
+}
+
+function drawRibbon(baseY, thickness, colorTop, colorMid, colorBot, arcHeight, centerX, radius, noiseSeed, shadowStrength) {
+  const steps = 400;
+  const topPts = [];
+  const botPts = [];
+
+  for (let i = 0; i <= steps; i++) {
+    const x = (i / steps) * (W + 100) - 50;
+    const yBase = ribbonY(x, baseY, arcHeight, centerX, radius);
+    const nT = noise.noise2D(x * 0.0025 + noiseSeed * 13, noiseSeed * 7) * 3;
+    const nB = noise.noise2D(x * 0.0025 + noiseSeed * 13 + 500, noiseSeed * 7 + 200) * 3;
+    topPts.push({ x, y: yBase - thickness / 2 + nT });
+    botPts.push({ x, y: yBase + thickness / 2 + nB });
   }
-  gCtx.putImageData(imageData, 0, 0);
+
+  if (shadowStrength > 0) {
+    ctx.save();
+    ctx.beginPath();
+    for (let i = 0; i < botPts.length; i++) {
+      if (i === 0) ctx.moveTo(botPts[i].x, botPts[i].y);
+      else ctx.lineTo(botPts[i].x, botPts[i].y);
+    }
+    for (let i = botPts.length - 1; i >= 0; i--) {
+      ctx.lineTo(botPts[i].x, botPts[i].y + 10 * shadowStrength);
+    }
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(50, 35, 20, ' + (0.18 * shadowStrength) + ')';
+    ctx.filter = 'blur(5px)';
+    ctx.fill();
+    ctx.restore();
+  }
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(topPts[0].x, topPts[0].y);
+  for (let i = 1; i < topPts.length; i++) ctx.lineTo(topPts[i].x, topPts[i].y);
+  for (let i = botPts.length - 1; i >= 0; i--) ctx.lineTo(botPts[i].x, botPts[i].y);
+  ctx.closePath();
+
+  const peakY = ribbonY(centerX, baseY, arcHeight, centerX, radius);
+  const grad = ctx.createLinearGradient(0, peakY - thickness / 2, 0, peakY + thickness / 2);
+  grad.addColorStop(0, colorTop);
+  grad.addColorStop(0.15, colorTop);
+  grad.addColorStop(0.5, colorMid);
+  grad.addColorStop(0.85, colorBot);
+  grad.addColorStop(1, colorBot);
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(topPts[0].x, topPts[0].y);
+  for (let i = 1; i < topPts.length; i++) ctx.lineTo(topPts[i].x, topPts[i].y);
+  for (let i = topPts.length - 1; i >= 0; i--) ctx.lineTo(topPts[i].x, topPts[i].y + 3);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(255, 252, 245, 0.1)';
+  ctx.fill();
+  ctx.restore();
 }
 
-let time = 0;
+function drawCrevice(baseY, arcHeight, centerX, radius, depth) {
+  const steps = 400;
+  ctx.save();
+  ctx.beginPath();
+  for (let i = 0; i <= steps; i++) {
+    const x = (i / steps) * (W + 100) - 50;
+    const y = ribbonY(x, baseY, arcHeight, centerX, radius);
+    const n = noise.noise2D(x * 0.003 + 55, 55) * 3;
+    if (i === 0) ctx.moveTo(x, y + n - depth / 2);
+    else ctx.lineTo(x, y + n - depth / 2);
+  }
+  for (let i = steps; i >= 0; i--) {
+    const x = (i / steps) * (W + 100) - 50;
+    const y = ribbonY(x, baseY, arcHeight, centerX, radius);
+    const n = noise.noise2D(x * 0.003 + 55, 55) * 3;
+    ctx.lineTo(x, y + n + depth / 2);
+  }
+  ctx.closePath();
+  const peakY = ribbonY(centerX, baseY, arcHeight, centerX, radius);
+  const grad = ctx.createLinearGradient(0, peakY - depth, 0, peakY + depth);
+  grad.addColorStop(0, 'rgba(45, 30, 18, 0.35)');
+  grad.addColorStop(0.35, 'rgba(30, 18, 8, 0.85)');
+  grad.addColorStop(0.65, 'rgba(30, 18, 8, 0.85)');
+  grad.addColorStop(1, 'rgba(45, 30, 18, 0.35)');
+  ctx.fillStyle = grad;
+  ctx.filter = 'blur(4px)';
+  ctx.fill();
+  ctx.restore();
+}
 
-function animate() {
-  ctx.clearRect(0, 0, W, H);
+function addGrain() {
+  const imageData = ctx.getImageData(0, 0, W, H);
+  const d = imageData.data;
+  const gn = new SimplexNoise(99);
+  for (let i = 0; i < d.length; i += 4) {
+    const x = (i / 4) % W;
+    const y = Math.floor((i / 4) / W);
+    const grain = gn.noise2D(x * 0.7, y * 0.7) * 4 + gn.noise2D(x * 2.2, y * 2.2) * 2;
+    d[i]   = Math.min(255, Math.max(0, d[i] + grain));
+    d[i+1] = Math.min(255, Math.max(0, d[i+1] + grain));
+    d[i+2] = Math.min(255, Math.max(0, d[i+2] + grain));
+  }
+  ctx.putImageData(imageData, 0, 0);
+}
+
+function render() {
   drawBackground();
 
-  for (let i = 0; i < ribbons.length; i++) {
-    drawRibbon(ribbons[i], i, time);
-  }
+  // UPPER GROUP: 3 ribbons - arc from left, peak center-right
+  drawRibbon(320, 70, '#f2ebe0', '#e8ddd0', '#d0c4b2', 115, W*0.55, W*0.45, 1, 1.0);
+  drawRibbon(355, 55, '#c4a88c', '#b49878', '#a08468', 105, W*0.53, W*0.44, 2, 1.2);
+  drawRibbon(390, 68, '#ede5d8', '#e0d5c5', '#cec0ac', 95, W*0.52, W*0.43, 3, 1.5);
 
-  time += 0.016;
-  requestAnimationFrame(animate);
+  // DARK CREVICE between groups
+  drawCrevice(455, 85, W*0.50, W*0.44, 32);
+
+  // LOWER GROUP: 7 ribbons - concentric arcs from bottom-left
+  drawRibbon(490, 58, '#ede5d8', '#e2d8c8', '#d2c5b2', 110, W*0.44, W*0.50, 4, 0.9);
+  drawRibbon(530, 56, '#f0e9de', '#e5dcd0', '#d6cec0', 130, W*0.42, W*0.49, 5, 0.8);
+  drawRibbon(568, 58, '#ece4d7', '#e0d6c5', '#d0c5b0', 150, W*0.40, W*0.48, 6, 0.8);
+  drawRibbon(605, 48, '#c0a488', '#ae9270', '#988060', 170, W*0.38, W*0.47, 7, 1.0);
+  drawRibbon(642, 60, '#ede6da', '#e2daca', '#d5ccbc', 192, W*0.36, W*0.46, 8, 0.7);
+  drawRibbon(682, 62, '#f0e9de', '#e5ddd0', '#d8d0c2', 215, W*0.34, W*0.45, 9, 0.7);
+  drawRibbon(726, 70, '#ece4d8', '#e0d8c8', '#d2cabe', 240, W*0.32, W*0.44, 10, 0.6);
+
+  addGrain();
 }
 
-generateGrain();
-animate();
+render();
 </script>
 </body>
 </html>
