@@ -8,7 +8,7 @@
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body { overflow: hidden; background: #c4ad94; font-family: 'Helvetica Neue', Arial, sans-serif; }
   canvas#waves { position: fixed; top: 0; left: 0; width: 100%; height: 100%; }
-  canvas#grain { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0.055; mix-blend-mode: overlay; }
+  canvas#grain { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0.035; mix-blend-mode: multiply; }
 
   .nav {
     position: fixed; top: 0; right: 0; z-index: 10;
@@ -119,6 +119,7 @@ function resize() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   grainCanvas.width = W;
   grainCanvas.height = H;
+  generateGrain();
 }
 resize();
 window.addEventListener('resize', resize);
@@ -127,73 +128,78 @@ function hexToRgb(hex) {
   return { r: parseInt(hex.slice(1,3),16), g: parseInt(hex.slice(3,5),16), b: parseInt(hex.slice(5,7),16) };
 }
 
-// Ribbon definitions: alternating light cream and warm brown
-// Creates the folded paper/fabric look with visible dark crevices between
+// Two groups of ribbons:
+// Group 1 (upper): 4 ribbons, centered around y=40%
+// Group 2 (lower): 5 ribbons, centered around y=65%
+// Mostly light cream tones, only ~1 ribbon per group is darker
 const ribbonDefs = [
-  // These start from the top of the wave mass and go down
-  { yOff: 0, color: '#e5daca', thick: 65, blur: 5, opacity: 0.82, speed: 0.045, darkEdge: true },
-  { yOff: 1, color: '#bca68e', thick: 48, blur: 3, opacity: 0.92, speed: 0.06, darkEdge: false },
-  { yOff: 2, color: '#e8ddd0', thick: 70, blur: 5, opacity: 0.78, speed: 0.04, darkEdge: true },
-  { yOff: 3, color: '#a89078', thick: 42, blur: 2, opacity: 0.95, speed: 0.065, darkEdge: false },
-  { yOff: 4, color: '#ddd0c0', thick: 60, blur: 5, opacity: 0.84, speed: 0.05, darkEdge: true },
-  { yOff: 5, color: '#c5b09a', thick: 52, blur: 4, opacity: 0.88, speed: 0.055, darkEdge: false },
-  { yOff: 6, color: '#ece2d4', thick: 68, blur: 6, opacity: 0.72, speed: 0.038, darkEdge: true },
-  { yOff: 7, color: '#987e64', thick: 38, blur: 2, opacity: 0.95, speed: 0.07, darkEdge: false },
-  { yOff: 8, color: '#d8cab5', thick: 58, blur: 5, opacity: 0.82, speed: 0.048, darkEdge: true },
-  { yOff: 9, color: '#b8a088', thick: 48, blur: 3, opacity: 0.9, speed: 0.058, darkEdge: false },
-  { yOff: 10, color: '#e5daca', thick: 65, blur: 5, opacity: 0.75, speed: 0.042, darkEdge: true },
-  { yOff: 11, color: '#907660', thick: 36, blur: 2, opacity: 0.95, speed: 0.072, darkEdge: false },
-  { yOff: 12, color: '#d0c0ac', thick: 52, blur: 4, opacity: 0.85, speed: 0.052, darkEdge: true },
-  { yOff: 13, color: '#e8ddd0', thick: 68, blur: 6, opacity: 0.7, speed: 0.035, darkEdge: true },
-  { yOff: 14, color: '#a89070', thick: 42, blur: 2, opacity: 0.92, speed: 0.068, darkEdge: false },
-  { yOff: 15, color: '#ddd0c0', thick: 60, blur: 5, opacity: 0.8, speed: 0.046, darkEdge: true },
+  // --- GROUP 1 (upper cluster, 4 ribbons) ---
+  { group: 0, localIdx: 0, color: '#e8ddd0', thick: 62, blur: 3, opacity: 0.95, speed: 0.042 },
+  { group: 0, localIdx: 1, color: '#ddd0c0', thick: 55, blur: 2, opacity: 0.97, speed: 0.050 },
+  { group: 0, localIdx: 2, color: '#c8b29a', thick: 42, blur: 2, opacity: 0.94, speed: 0.058 },
+  { group: 0, localIdx: 3, color: '#ece4d6', thick: 58, blur: 3, opacity: 0.94, speed: 0.038 },
+  // --- GROUP 2 (lower cluster, 5 ribbons) ---
+  { group: 1, localIdx: 0, color: '#e5daca', thick: 65, blur: 3, opacity: 0.93, speed: 0.040 },
+  { group: 1, localIdx: 1, color: '#ddd0c0', thick: 55, blur: 2, opacity: 0.96, speed: 0.052 },
+  { group: 1, localIdx: 2, color: '#e8ddd0', thick: 58, blur: 3, opacity: 0.94, speed: 0.045 },
+  { group: 1, localIdx: 3, color: '#c5ad95', thick: 40, blur: 2, opacity: 0.95, speed: 0.062 },
+  { group: 1, localIdx: 4, color: '#ece4d8', thick: 60, blur: 3, opacity: 0.90, speed: 0.036 },
+];
+
+const groups = [
+  { baseY: 0.32, spacing: 24, curvePeak: -140, curveCenter: 0.44, curveWidth: 0.46 },
+  { baseY: 0.56, spacing: 26, curvePeak: -115, curveCenter: 0.50, curveWidth: 0.52 },
 ];
 
 function ribbonY(x, idx, time) {
   const r = ribbonDefs[idx];
-  // Base position: spread across bottom portion
-  const spacing = 34;
-  const baseY = H * 0.40 + idx * spacing;
+  const g = groups[r.group];
 
-  // Very gentle wide hill - ribbons rise subtly in center
-  const cx = W * 0.48;
-  const dx = (x - cx) / (W * 0.7);
-  const arcStrength = 70 + idx * 12;
-  const arc = -arcStrength * Math.exp(-dx * dx * 0.8);
+  const baseY = g.baseY * H + r.localIdx * g.spacing;
 
-  // Gentle side pull
-  const leftPull = idx * 2 * Math.max(0, (W * 0.1 - x) / (W * 0.2));
-  const rightPull = idx * 4 * Math.max(0, (x - W * 0.75) / (W * 0.25));
+  // Strong rounded arc — uses a wider Gaussian for rounded curve shape
+  const cx = W * g.curveCenter;
+  const dx = (x - cx) / (W * g.curveWidth);
+  const arcStrength = g.curvePeak - r.localIdx * 15;
+  const arc = arcStrength * Math.exp(-dx * dx * 0.9);
 
-  // Flowing waves
-  const phase = idx * 0.7 + 1.3;
-  const freq = 0.0018;
-  const wave = Math.sin(x * freq + time * r.speed + phase) * (25 + idx * 2.5);
-  const wave2 = Math.sin(x * freq * 0.45 + time * r.speed * 0.65 + phase + 2) * 18;
+  // Secondary curvature to add asymmetry (steeper on one side)
+  const asymmetry = noise.noise2D(r.localIdx * 5 + r.group * 20, 0.5) * 0.3;
+  const dx2 = (x - cx * (1 + asymmetry)) / (W * 0.6);
+  const arc2 = (arcStrength * 0.2) * Math.exp(-dx2 * dx2 * 1.5);
 
-  // Organic noise
-  const n1 = noise.noise2D(x * 0.001 + idx * 10, time * 0.09) * 30;
-  const n2 = noise.noise2D(x * 0.003 + idx * 20 + 100, time * 0.06) * 12;
+  // Gentle side droop
+  const leftDroop = r.localIdx * 3 * Math.max(0, (W * 0.08 - x) / (W * 0.15));
+  const rightDroop = r.localIdx * 5 * Math.max(0, (x - W * 0.8) / (W * 0.2));
 
-  return baseY + arc + leftPull + rightPull + wave + wave2 + n1 + n2;
+  // Flowing waves — slower, rounder
+  const phase = idx * 0.9 + r.group * 2.5;
+  const freq = 0.0012;
+  const wave = Math.sin(x * freq + time * r.speed + phase) * (18 + r.localIdx * 3);
+  const wave2 = Math.sin(x * freq * 0.35 + time * r.speed * 0.5 + phase + 1.8) * 12;
+
+  // Organic noise for imperfection
+  const n1 = noise.noise2D(x * 0.0008 + idx * 10, time * 0.07) * 22;
+  const n2 = noise.noise2D(x * 0.0025 + idx * 20 + 100, time * 0.05) * 8;
+
+  return baseY + arc + arc2 + leftDroop + rightDroop + wave + wave2 + n1 + n2;
 }
 
 function drawCrevice(idx, time) {
-  // Dark shadow line between ribbons (the gap/crevice)
   ctx.save();
-  ctx.filter = 'blur(4px)';
-  ctx.globalAlpha = 0.22;
+  ctx.filter = 'blur(3px)';
+  ctx.globalAlpha = 0.25;
   ctx.beginPath();
   ctx.moveTo(-30, ribbonY(-30, idx, time) - 2);
   for (let x = -30; x <= W + 30; x += 3) {
     ctx.lineTo(x, ribbonY(x, idx, time) - 2);
   }
-  ctx.lineTo(W + 30, ribbonY(W + 30, idx, time) + 4);
+  ctx.lineTo(W + 30, ribbonY(W + 30, idx, time) + 5);
   for (let x = W + 30; x >= -30; x -= 3) {
-    ctx.lineTo(x, ribbonY(x, idx, time) + 4);
+    ctx.lineTo(x, ribbonY(x, idx, time) + 5);
   }
   ctx.closePath();
-  ctx.fillStyle = '#5a4838';
+  ctx.fillStyle = '#6a5848';
   ctx.fill();
   ctx.restore();
 }
@@ -204,19 +210,19 @@ function drawRibbon(idx, time) {
   const step = 2;
   const thick = r.thick;
 
-  // Draw crevice/shadow between ribbons
-  if (idx > 0) {
+  // Crevice between ribbons in same group
+  if (r.localIdx > 0) {
     drawCrevice(idx, time);
   }
 
-  // Soft shadow beneath ribbon
+  // Soft shadow
   ctx.save();
-  ctx.filter = `blur(${r.blur + 14}px)`;
-  ctx.globalAlpha = 0.07;
+  ctx.filter = `blur(${r.blur + 12}px)`;
+  ctx.globalAlpha = 0.05;
   ctx.beginPath();
-  ctx.moveTo(-30, ribbonY(-30, idx, time) + 10);
+  ctx.moveTo(-30, ribbonY(-30, idx, time) + 8);
   for (let x = -30; x <= W + 30; x += 6) {
-    ctx.lineTo(x, ribbonY(x, idx, time) + 10);
+    ctx.lineTo(x, ribbonY(x, idx, time) + 8);
   }
   ctx.lineTo(W + 30, H + 100);
   ctx.lineTo(-30, H + 100);
@@ -231,35 +237,32 @@ function drawRibbon(idx, time) {
   ctx.globalAlpha = r.opacity;
 
   ctx.beginPath();
-  // Top edge
   ctx.moveTo(-30, ribbonY(-30, idx, time));
   for (let x = -30; x <= W + 30; x += step) {
     const y = ribbonY(x, idx, time);
-    const edge = noise.noise2D(x * 0.005 + idx * 50, time * 0.035) * 3;
+    const edge = noise.noise2D(x * 0.004 + idx * 50, time * 0.03) * 2.5;
     ctx.lineTo(x, y + edge);
   }
 
-  // Bottom edge
   for (let x = W + 30; x >= -30; x -= step) {
     const y = ribbonY(x, idx, time);
-    const thickVar = thick + noise.noise2D(x * 0.003 + idx * 30 + 200, time * 0.04) * thick * 0.2;
-    const edge = noise.noise2D(x * 0.005 + idx * 50 + 400, time * 0.03) * 4;
+    const thickVar = thick + noise.noise2D(x * 0.003 + idx * 30 + 200, time * 0.035) * thick * 0.18;
+    const edge = noise.noise2D(x * 0.004 + idx * 50 + 400, time * 0.025) * 3;
     ctx.lineTo(x, y + thickVar + edge);
   }
   ctx.closePath();
 
-  // 3D gradient across ribbon
   const midY = ribbonY(W * 0.45, idx, time);
   const grad = ctx.createLinearGradient(0, midY - 5, 0, midY + thick + 5);
-  grad.addColorStop(0, `rgba(${Math.min(255,c.r+28)},${Math.min(255,c.g+25)},${Math.min(255,c.b+20)},0.8)`);
-  grad.addColorStop(0.12, `rgba(${Math.min(255,c.r+12)},${Math.min(255,c.g+10)},${Math.min(255,c.b+8)},1)`);
+  grad.addColorStop(0, `rgba(${Math.min(255,c.r+25)},${Math.min(255,c.g+22)},${Math.min(255,c.b+18)},0.85)`);
+  grad.addColorStop(0.15, `rgba(${Math.min(255,c.r+10)},${Math.min(255,c.g+8)},${Math.min(255,c.b+6)},1)`);
   grad.addColorStop(0.5, `rgba(${c.r},${c.g},${c.b},1)`);
-  grad.addColorStop(0.88, `rgba(${Math.max(0,c.r-15)},${Math.max(0,c.g-18)},${Math.max(0,c.b-14)},1)`);
-  grad.addColorStop(1, `rgba(${Math.max(0,c.r-30)},${Math.max(0,c.g-35)},${Math.max(0,c.b-28)},0.6)`);
+  grad.addColorStop(0.85, `rgba(${Math.max(0,c.r-12)},${Math.max(0,c.g-14)},${Math.max(0,c.b-10)},1)`);
+  grad.addColorStop(1, `rgba(${Math.max(0,c.r-25)},${Math.max(0,c.g-28)},${Math.max(0,c.b-22)},0.55)`);
   ctx.fillStyle = grad;
   ctx.fill();
 
-  // Highlight on the top edge
+  // Highlight
   ctx.beginPath();
   for (let x = -30; x <= W + 30; x += step) {
     const y = ribbonY(x, idx, time);
@@ -267,10 +270,10 @@ function drawRibbon(idx, time) {
     else ctx.lineTo(x, y);
   }
   for (let x = W + 30; x >= -30; x -= step) {
-    ctx.lineTo(x, ribbonY(x, idx, time) + 5);
+    ctx.lineTo(x, ribbonY(x, idx, time) + 4);
   }
   ctx.closePath();
-  ctx.fillStyle = `rgba(${Math.min(255,c.r+40)},${Math.min(255,c.g+38)},${Math.min(255,c.b+32)},0.22)`;
+  ctx.fillStyle = `rgba(${Math.min(255,c.r+35)},${Math.min(255,c.g+32)},${Math.min(255,c.b+28)},0.18)`;
   ctx.fill();
 
   ctx.restore();
@@ -285,7 +288,6 @@ function drawBackground() {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, W, H);
 
-  // Warm glow
   const rg = ctx.createRadialGradient(W*0.4, H*0.12, 0, W*0.4, H*0.12, H*0.5);
   rg.addColorStop(0, 'rgba(218,203,185,0.3)');
   rg.addColorStop(1, 'rgba(218,203,185,0)');
@@ -293,19 +295,27 @@ function drawBackground() {
   ctx.fillRect(0, 0, W, H);
 }
 
+// Persistent grain — generated once from noise, not random each frame
+// Slowly drifts rather than flickering
 function generateGrain() {
   const w = grainCanvas.width, h = grainCanvas.height;
   const imageData = gCtx.createImageData(w, h);
   const d = imageData.data;
-  for (let i = 0; i < d.length; i += 4) {
-    const v = Math.random() * 255;
-    d[i]=v; d[i+1]=v; d[i+2]=v; d[i+3]=255;
+  const grainNoise = new SimplexNoise(123);
+  const scale = 1.5;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      const n = grainNoise.noise2D(x * scale, y * scale) * 0.5 + 0.5;
+      const n2 = grainNoise.noise2D(x * scale * 3.5 + 500, y * scale * 3.5 + 500) * 0.3;
+      const v = Math.floor((n + n2) * 255);
+      d[i] = v; d[i+1] = v; d[i+2] = v; d[i+3] = 255;
+    }
   }
   gCtx.putImageData(imageData, 0, 0);
 }
 
 let time = 0;
-let grainTick = 0;
 
 function animate() {
   ctx.clearRect(0, 0, W, H);
@@ -314,9 +324,6 @@ function animate() {
   for (let i = 0; i < ribbonDefs.length; i++) {
     drawRibbon(i, time);
   }
-
-  grainTick++;
-  if (grainTick % 4 === 0) generateGrain();
 
   time += 0.016;
   requestAnimationFrame(animate);
