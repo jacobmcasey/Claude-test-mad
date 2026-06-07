@@ -8,7 +8,7 @@
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body { overflow: hidden; background: #c4ad94; font-family: 'Helvetica Neue', Arial, sans-serif; }
   canvas#waves { position: fixed; top: 0; left: 0; width: 100%; height: 100%; }
-  canvas#grain { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0.035; mix-blend-mode: multiply; }
+  canvas#grain { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0.03; mix-blend-mode: multiply; }
 
   .nav {
     position: fixed; top: 0; right: 0; z-index: 10;
@@ -16,10 +16,7 @@
     font-size: 13px; letter-spacing: 2px; text-transform: lowercase;
     color: rgba(255,255,255,0.85);
   }
-  .nav a {
-    color: inherit; text-decoration: none; transition: opacity 0.3s;
-    cursor: pointer;
-  }
+  .nav a { color: inherit; text-decoration: none; transition: opacity 0.3s; cursor: pointer; }
   .nav a:hover { opacity: 1; }
   .nav a.active { text-decoration: underline; text-underline-offset: 4px; }
 
@@ -41,9 +38,7 @@
     font-weight: 300; letter-spacing: 10px; font-size: 32px;
     line-height: 1.35; text-transform: uppercase;
   }
-  .logo-text .dental {
-    font-size: 18px; letter-spacing: 12px;
-  }
+  .logo-text .dental { font-size: 18px; letter-spacing: 12px; }
 </style>
 </head>
 <body>
@@ -128,101 +123,97 @@ function hexToRgb(hex) {
   return { r: parseInt(hex.slice(1,3),16), g: parseInt(hex.slice(3,5),16), b: parseInt(hex.slice(5,7),16) };
 }
 
-// Two groups of ribbons:
-// Group 1 (upper): 4 ribbons, centered around y=40%
-// Group 2 (lower): 5 ribbons, centered around y=65%
-// Mostly light cream tones, only ~1 ribbon per group is darker
-const ribbonDefs = [
-  // --- GROUP 1 (upper cluster, 4 ribbons) ---
-  { group: 0, localIdx: 0, color: '#e8ddd0', thick: 62, blur: 3, opacity: 0.95, speed: 0.042 },
-  { group: 0, localIdx: 1, color: '#ddd0c0', thick: 55, blur: 2, opacity: 0.97, speed: 0.050 },
-  { group: 0, localIdx: 2, color: '#c8b29a', thick: 42, blur: 2, opacity: 0.94, speed: 0.058 },
-  { group: 0, localIdx: 3, color: '#ece4d6', thick: 58, blur: 3, opacity: 0.94, speed: 0.038 },
-  // --- GROUP 2 (lower cluster, 5 ribbons) ---
-  { group: 1, localIdx: 0, color: '#e5daca', thick: 65, blur: 3, opacity: 0.93, speed: 0.040 },
-  { group: 1, localIdx: 1, color: '#ddd0c0', thick: 55, blur: 2, opacity: 0.96, speed: 0.052 },
-  { group: 1, localIdx: 2, color: '#e8ddd0', thick: 58, blur: 3, opacity: 0.94, speed: 0.045 },
-  { group: 1, localIdx: 3, color: '#c5ad95', thick: 40, blur: 2, opacity: 0.95, speed: 0.062 },
-  { group: 1, localIdx: 4, color: '#ece4d8', thick: 60, blur: 3, opacity: 0.90, speed: 0.036 },
+// GROUP A: Upper group — 3 ribbons curving from center-left, arcing down toward bottom-middle
+// GROUP B: Lower group — 6 ribbons spanning full width, bottom-left to bottom-right
+
+const ribbons = [
+  // --- GROUP A: upper arc, shorter span, center-left to center ---
+  // Each has a distinct shade. Only ribbon A1 is darker.
+  { id: 'A0', color: '#ede5d8', thick: 55, blur: 4, opacity: 0.95, speed: 0.040,
+    baseY: 0.38, arcX: 0.40, arcW: 0.38, arcH: -120, tiltL: 15, tiltR: 40 },
+  { id: 'A1', color: '#b5a08a', thick: 35, blur: 2, opacity: 0.96, speed: 0.055,
+    baseY: 0.42, arcX: 0.42, arcW: 0.40, arcH: -105, tiltL: 12, tiltR: 35 },
+  { id: 'A2', color: '#e0d4c4', thick: 50, blur: 3, opacity: 0.94, speed: 0.045,
+    baseY: 0.46, arcX: 0.44, arcW: 0.42, arcH: -95, tiltL: 10, tiltR: 30 },
+
+  // --- GROUP B: lower ribbons spanning full width ---
+  // Each with distinct shade. Only ribbon B3 is darker tan.
+  { id: 'B0', color: '#f0e8dc', thick: 55, blur: 3, opacity: 0.94, speed: 0.038,
+    baseY: 0.60, arcX: 0.46, arcW: 0.52, arcH: -90, tiltL: 6, tiltR: 10 },
+  { id: 'B1', color: '#ddd0c0', thick: 50, blur: 3, opacity: 0.95, speed: 0.048,
+    baseY: 0.65, arcX: 0.48, arcW: 0.54, arcH: -78, tiltL: 5, tiltR: 8 },
+  { id: 'B2', color: '#e8ddd0', thick: 52, blur: 3, opacity: 0.94, speed: 0.042,
+    baseY: 0.70, arcX: 0.46, arcW: 0.52, arcH: -68, tiltL: 4, tiltR: 7 },
+  { id: 'B3', color: '#b0987e', thick: 34, blur: 2, opacity: 0.96, speed: 0.058,
+    baseY: 0.74, arcX: 0.48, arcW: 0.56, arcH: -58, tiltL: 3, tiltR: 6 },
+  { id: 'B4', color: '#e2d6c6', thick: 48, blur: 3, opacity: 0.94, speed: 0.044,
+    baseY: 0.78, arcX: 0.50, arcW: 0.58, arcH: -48, tiltL: 2, tiltR: 5 },
+  { id: 'B5', color: '#ece4d6', thick: 52, blur: 3, opacity: 0.92, speed: 0.036,
+    baseY: 0.82, arcX: 0.48, arcW: 0.60, arcH: -38, tiltL: 2, tiltR: 4 },
 ];
 
-const groups = [
-  { baseY: 0.32, spacing: 24, curvePeak: -140, curveCenter: 0.44, curveWidth: 0.46 },
-  { baseY: 0.56, spacing: 26, curvePeak: -115, curveCenter: 0.50, curveWidth: 0.52 },
-];
+function ribbonY(x, r, time) {
+  const baseY = r.baseY * H;
 
-function ribbonY(x, idx, time) {
-  const r = ribbonDefs[idx];
-  const g = groups[r.group];
+  // Arc curve centered at arcX
+  const cx = W * r.arcX;
+  const dx = (x - cx) / (W * r.arcW);
+  const arc = r.arcH * Math.exp(-dx * dx * 1.0);
 
-  const baseY = g.baseY * H + r.localIdx * g.spacing;
+  // Asymmetric tilt — left side droops more, right side droops
+  const leftDroop = r.tiltL * Math.max(0, (W * 0.1 - x) / (W * 0.2));
+  const rightDroop = r.tiltR * Math.max(0, (x - W * 0.8) / (W * 0.2));
 
-  // Strong rounded arc — uses a wider Gaussian for rounded curve shape
-  const cx = W * g.curveCenter;
-  const dx = (x - cx) / (W * g.curveWidth);
-  const arcStrength = g.curvePeak - r.localIdx * 15;
-  const arc = arcStrength * Math.exp(-dx * dx * 0.9);
+  // Flowing organic wave
+  const phase = ribbons.indexOf(r) * 0.8 + 1.5;
+  const wave = Math.sin(x * 0.0015 + time * r.speed + phase) * 18;
+  const wave2 = Math.sin(x * 0.0006 + time * r.speed * 0.6 + phase + 2) * 12;
 
-  // Secondary curvature to add asymmetry (steeper on one side)
-  const asymmetry = noise.noise2D(r.localIdx * 5 + r.group * 20, 0.5) * 0.3;
-  const dx2 = (x - cx * (1 + asymmetry)) / (W * 0.6);
-  const arc2 = (arcStrength * 0.2) * Math.exp(-dx2 * dx2 * 1.5);
-
-  // Gentle side droop
-  const leftDroop = r.localIdx * 3 * Math.max(0, (W * 0.08 - x) / (W * 0.15));
-  const rightDroop = r.localIdx * 5 * Math.max(0, (x - W * 0.8) / (W * 0.2));
-
-  // Flowing waves — slower, rounder
-  const phase = idx * 0.9 + r.group * 2.5;
-  const freq = 0.0012;
-  const wave = Math.sin(x * freq + time * r.speed + phase) * (18 + r.localIdx * 3);
-  const wave2 = Math.sin(x * freq * 0.35 + time * r.speed * 0.5 + phase + 1.8) * 12;
-
-  // Organic noise for imperfection
-  const n1 = noise.noise2D(x * 0.0008 + idx * 10, time * 0.07) * 22;
+  // Noise for organic imperfection
+  const idx = ribbons.indexOf(r);
+  const n1 = noise.noise2D(x * 0.0009 + idx * 10, time * 0.07) * 20;
   const n2 = noise.noise2D(x * 0.0025 + idx * 20 + 100, time * 0.05) * 8;
 
-  return baseY + arc + arc2 + leftDroop + rightDroop + wave + wave2 + n1 + n2;
+  return baseY + arc + leftDroop + rightDroop + wave + wave2 + n1 + n2;
 }
 
-function drawCrevice(idx, time) {
+function drawCrevice(r, time) {
   ctx.save();
   ctx.filter = 'blur(3px)';
-  ctx.globalAlpha = 0.25;
+  ctx.globalAlpha = 0.20;
   ctx.beginPath();
-  ctx.moveTo(-30, ribbonY(-30, idx, time) - 2);
+  ctx.moveTo(-30, ribbonY(-30, r, time) - 2);
   for (let x = -30; x <= W + 30; x += 3) {
-    ctx.lineTo(x, ribbonY(x, idx, time) - 2);
+    ctx.lineTo(x, ribbonY(x, r, time) - 2);
   }
-  ctx.lineTo(W + 30, ribbonY(W + 30, idx, time) + 5);
+  ctx.lineTo(W + 30, ribbonY(W + 30, r, time) + 5);
   for (let x = W + 30; x >= -30; x -= 3) {
-    ctx.lineTo(x, ribbonY(x, idx, time) + 5);
+    ctx.lineTo(x, ribbonY(x, r, time) + 5);
   }
   ctx.closePath();
-  ctx.fillStyle = '#6a5848';
+  ctx.fillStyle = '#6a5845';
   ctx.fill();
   ctx.restore();
 }
 
-function drawRibbon(idx, time) {
-  const r = ribbonDefs[idx];
+function drawRibbon(r, rIdx, time) {
   const c = hexToRgb(r.color);
   const step = 2;
   const thick = r.thick;
 
-  // Crevice between ribbons in same group
-  if (r.localIdx > 0) {
-    drawCrevice(idx, time);
+  // Crevice shadow
+  if (rIdx > 0) {
+    drawCrevice(r, time);
   }
 
-  // Soft shadow
+  // Soft drop shadow
   ctx.save();
-  ctx.filter = `blur(${r.blur + 12}px)`;
+  ctx.filter = `blur(${r.blur + 10}px)`;
   ctx.globalAlpha = 0.05;
   ctx.beginPath();
-  ctx.moveTo(-30, ribbonY(-30, idx, time) + 8);
+  ctx.moveTo(-30, ribbonY(-30, r, time) + 8);
   for (let x = -30; x <= W + 30; x += 6) {
-    ctx.lineTo(x, ribbonY(x, idx, time) + 8);
+    ctx.lineTo(x, ribbonY(x, r, time) + 8);
   }
   ctx.lineTo(W + 30, H + 100);
   ctx.lineTo(-30, H + 100);
@@ -236,51 +227,53 @@ function drawRibbon(idx, time) {
   ctx.filter = `blur(${r.blur}px)`;
   ctx.globalAlpha = r.opacity;
 
+  // Build shape
   ctx.beginPath();
-  ctx.moveTo(-30, ribbonY(-30, idx, time));
+  ctx.moveTo(-30, ribbonY(-30, r, time));
   for (let x = -30; x <= W + 30; x += step) {
-    const y = ribbonY(x, idx, time);
-    const edge = noise.noise2D(x * 0.004 + idx * 50, time * 0.03) * 2.5;
+    const y = ribbonY(x, r, time);
+    const edge = noise.noise2D(x * 0.004 + rIdx * 50, time * 0.03) * 2;
     ctx.lineTo(x, y + edge);
   }
-
   for (let x = W + 30; x >= -30; x -= step) {
-    const y = ribbonY(x, idx, time);
-    const thickVar = thick + noise.noise2D(x * 0.003 + idx * 30 + 200, time * 0.035) * thick * 0.18;
-    const edge = noise.noise2D(x * 0.004 + idx * 50 + 400, time * 0.025) * 3;
+    const y = ribbonY(x, r, time);
+    const thickVar = thick + noise.noise2D(x * 0.003 + rIdx * 30 + 200, time * 0.03) * thick * 0.15;
+    const edge = noise.noise2D(x * 0.004 + rIdx * 50 + 400, time * 0.025) * 3;
     ctx.lineTo(x, y + thickVar + edge);
   }
   ctx.closePath();
 
-  const midY = ribbonY(W * 0.45, idx, time);
-  const grad = ctx.createLinearGradient(0, midY - 5, 0, midY + thick + 5);
-  grad.addColorStop(0, `rgba(${Math.min(255,c.r+25)},${Math.min(255,c.g+22)},${Math.min(255,c.b+18)},0.85)`);
-  grad.addColorStop(0.15, `rgba(${Math.min(255,c.r+10)},${Math.min(255,c.g+8)},${Math.min(255,c.b+6)},1)`);
-  grad.addColorStop(0.5, `rgba(${c.r},${c.g},${c.b},1)`);
-  grad.addColorStop(0.85, `rgba(${Math.max(0,c.r-12)},${Math.max(0,c.g-14)},${Math.max(0,c.b-10)},1)`);
-  grad.addColorStop(1, `rgba(${Math.max(0,c.r-25)},${Math.max(0,c.g-28)},${Math.max(0,c.b-22)},0.55)`);
+  // Internal gradient shadow — this gives the 3D folded look
+  const midY = ribbonY(W * 0.45, r, time);
+  const grad = ctx.createLinearGradient(0, midY - 8, 0, midY + thick + 8);
+  grad.addColorStop(0, `rgba(${Math.min(255,c.r+30)},${Math.min(255,c.g+28)},${Math.min(255,c.b+22)},0.9)`);
+  grad.addColorStop(0.08, `rgba(${Math.min(255,c.r+18)},${Math.min(255,c.g+15)},${Math.min(255,c.b+12)},1)`);
+  grad.addColorStop(0.35, `rgba(${c.r},${c.g},${c.b},1)`);
+  grad.addColorStop(0.65, `rgba(${Math.max(0,c.r-8)},${Math.max(0,c.g-10)},${Math.max(0,c.b-8)},1)`);
+  grad.addColorStop(0.85, `rgba(${Math.max(0,c.r-20)},${Math.max(0,c.g-24)},${Math.max(0,c.b-18)},1)`);
+  grad.addColorStop(1, `rgba(${Math.max(0,c.r-35)},${Math.max(0,c.g-38)},${Math.max(0,c.b-30)},0.6)`);
   ctx.fillStyle = grad;
   ctx.fill();
 
-  // Highlight
+  // Top edge highlight
   ctx.beginPath();
   for (let x = -30; x <= W + 30; x += step) {
-    const y = ribbonY(x, idx, time);
+    const y = ribbonY(x, r, time);
     if (x === -30) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   }
   for (let x = W + 30; x >= -30; x -= step) {
-    ctx.lineTo(x, ribbonY(x, idx, time) + 4);
+    ctx.lineTo(x, ribbonY(x, r, time) + 4);
   }
   ctx.closePath();
-  ctx.fillStyle = `rgba(${Math.min(255,c.r+35)},${Math.min(255,c.g+32)},${Math.min(255,c.b+28)},0.18)`;
+  ctx.fillStyle = `rgba(${Math.min(255,c.r+40)},${Math.min(255,c.g+36)},${Math.min(255,c.b+30)},0.18)`;
   ctx.fill();
 
   ctx.restore();
 }
 
 function drawBackground() {
-  const grad = ctx.createLinearGradient(0, 0, W * 0.2, H);
+  const grad = ctx.createLinearGradient(0, 0, W * 0.15, H);
   grad.addColorStop(0, '#d0bda6');
   grad.addColorStop(0.3, '#c8b49c');
   grad.addColorStop(0.55, '#baa58e');
@@ -288,26 +281,23 @@ function drawBackground() {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, W, H);
 
-  const rg = ctx.createRadialGradient(W*0.4, H*0.12, 0, W*0.4, H*0.12, H*0.5);
-  rg.addColorStop(0, 'rgba(218,203,185,0.3)');
-  rg.addColorStop(1, 'rgba(218,203,185,0)');
+  const rg = ctx.createRadialGradient(W*0.4, H*0.1, 0, W*0.4, H*0.1, H*0.45);
+  rg.addColorStop(0, 'rgba(218,205,188,0.3)');
+  rg.addColorStop(1, 'rgba(218,205,188,0)');
   ctx.fillStyle = rg;
   ctx.fillRect(0, 0, W, H);
 }
 
-// Persistent grain — generated once from noise, not random each frame
-// Slowly drifts rather than flickering
 function generateGrain() {
   const w = grainCanvas.width, h = grainCanvas.height;
   const imageData = gCtx.createImageData(w, h);
   const d = imageData.data;
-  const grainNoise = new SimplexNoise(123);
-  const scale = 1.5;
+  const gn = new SimplexNoise(123);
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const i = (y * w + x) * 4;
-      const n = grainNoise.noise2D(x * scale, y * scale) * 0.5 + 0.5;
-      const n2 = grainNoise.noise2D(x * scale * 3.5 + 500, y * scale * 3.5 + 500) * 0.3;
+      const n = gn.noise2D(x * 1.5, y * 1.5) * 0.5 + 0.5;
+      const n2 = gn.noise2D(x * 4 + 500, y * 4 + 500) * 0.25;
       const v = Math.floor((n + n2) * 255);
       d[i] = v; d[i+1] = v; d[i+2] = v; d[i+3] = 255;
     }
@@ -321,8 +311,8 @@ function animate() {
   ctx.clearRect(0, 0, W, H);
   drawBackground();
 
-  for (let i = 0; i < ribbonDefs.length; i++) {
-    drawRibbon(i, time);
+  for (let i = 0; i < ribbons.length; i++) {
+    drawRibbon(ribbons[i], i, time);
   }
 
   time += 0.016;
